@@ -4,6 +4,8 @@
 
 **切走窗口，右边那一列自己消失。**
 
+![在右栏里看书](assets/screenshot-reader.png)
+
 ---
 
 ## 这是什么
