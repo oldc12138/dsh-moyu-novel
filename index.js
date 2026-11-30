@@ -135,6 +135,21 @@ export function apply(ctx, config = {}) {
       kind: 'prefix',
       path: ROUTE_PREFIX,
       handler: async (req, res) => {
+        // DSH's own admission first: Host/Origin checks plus the browser
+        // credential the rest of the app's /api already relies on. Without it a
+        // page open in any browser on this machine could poke these routes and
+        // read the shelf. Builds without the service fall back to the plain
+        // same-origin test; the test runs either way as a second gate.
+        const connection = hostCtx.get('connection')
+        if (typeof connection?.requestRejection === 'function') {
+          let rejection
+          try {
+            rejection = connection.requestRejection({ headers: req.headers })
+          } catch {
+            rejection = undefined
+          }
+          if (rejection !== undefined) return json(res, rejection, { error: '请求未通过 DSH 准入校验' })
+        }
         if (!sameOrigin(req)) return json(res, 403, { error: '跨站请求已拒绝' })
         const url = new URL(req.url ?? '/', 'http://localhost')
         const route = url.pathname.slice(ROUTE_PREFIX.length) || '/'

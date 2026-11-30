@@ -35,7 +35,7 @@ DSH 的一个小插件。
 3. 安装规格里贴这一行：
 
 ```text
-https://github.com/oldc12138/dsh-moyu-novel/releases/download/v1.0.0/dsh-moyu-novel-1.0.0.tgz
+https://github.com/oldc12138/dsh-moyu-novel/releases/download/v1.0.1/dsh-moyu-novel-1.0.1.tgz
 ```
 
 4. 刷新页面
@@ -47,7 +47,7 @@ https://github.com/oldc12138/dsh-moyu-novel/releases/download/v1.0.0/dsh-moyu-no
 GitHub 打不开就用这条，是同一个包：
 
 ```text
-https://raw.githubusercontent.com/oldc12138/dsh-moyu-novel/main/dist/dsh-moyu-novel-1.0.0.tgz
+https://raw.githubusercontent.com/oldc12138/dsh-moyu-novel/main/dist/dsh-moyu-novel-1.0.1.tgz
 ```
 
 ---

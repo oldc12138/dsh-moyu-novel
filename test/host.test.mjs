@@ -82,5 +82,30 @@ console.log('progress:', progress.status, JSON.stringify(progress.json))
 const bad = await call('GET', '/moyu-novel/api/book?id=../../etc/passwd')
 console.log('traversal blocked:', bad.status)
 
+/* DSH admission runs before the same-origin fallback. */
+const mountWith = (connection) => {
+  let mounted = null
+  pending[0].callback({
+    ...ctx,
+    get: (name) => {
+      if (name === 'webServer') return { register(r) { mounted = r; return () => { mounted = null } } }
+      if (name === 'connection') return connection
+      return undefined
+    },
+  })
+  assert.ok(mounted !== null, 'route should mount with a connection service')
+  return mounted
+}
+
+const rejectGate = mountWith({ requestRejection: () => 401 })
+const rejectedRes = makeRes()
+await rejectGate.handler(makeReq('GET', '/moyu-novel/api/library'), rejectedRes)
+console.log('unauthenticated request rejected:', rejectedRes.status === 401)
+
+const passGate = mountWith({ requestRejection: () => undefined })
+const admittedRes = makeRes()
+await passGate.handler(makeReq('GET', '/moyu-novel/api/library'), admittedRes)
+console.log('admitted request passes:', admittedRes.status === 200)
+
 await fs.rm(dir, { recursive: true, force: true })
 console.log('OK')
