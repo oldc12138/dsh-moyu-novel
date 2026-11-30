@@ -4,7 +4,7 @@
 
 **切走窗口，右边那一列自己消失。**
 
-![在右栏里看书](assets/screenshot-reader.png)
+![左边聊工作，右边在看小说](assets/screenshot-duo.png)
 
 ---
 
@@ -21,6 +21,8 @@ DSH 的一个小插件。
 ## 用起来是什么感觉
 
 切到别的窗口，右栏整列收起来。回来点一下展开按钮，还是刚才那一章，滚到哪儿也还在。
+
+![切走窗口，右栏整列收起](assets/screenshot-collapsed.png)
 
 不用记快捷键。没有托盘图标。没有悬浮窗。
 
@@ -39,6 +41,8 @@ https://github.com/oldc12138/dsh-moyu-novel/releases/download/v1.0.0/dsh-moyu-no
 4. 刷新页面
 
 右栏「开始」页就有「书架」了。
+
+![右栏「开始」页里的书架卡片](assets/screenshot-guide.png)
 
 GitHub 打不开就用这条，是同一个包：
 
