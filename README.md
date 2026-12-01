@@ -30,6 +30,10 @@ DSH 的一个小插件。
 
 ## 怎么装
 
+**最快的一条**：DSH 左侧「插件」→ 插件市场 → 搜 `dsh-moyu-novel`（分类在「UI」）→ 安装。
+
+市场搜不到或者连不上，就用地址装：
+
 1. 打开 DSH
 2. 插件 → 添加插件
 3. 安装规格里贴这一行：
@@ -40,15 +44,16 @@ https://github.com/oldc12138/dsh-moyu-novel/releases/download/v1.0.1/dsh-moyu-no
 
 4. 刷新页面
 
+GitHub 打不开换这两条，都是同一个包：
+
+```text
+https://cdn.jsdelivr.net/gh/oldc12138/dsh-moyu-novel@main/dist/dsh-moyu-novel-1.0.1.tgz
+https://raw.githubusercontent.com/oldc12138/dsh-moyu-novel/main/dist/dsh-moyu-novel-1.0.1.tgz
+```
+
 右栏「开始」页就有「书架」了。
 
 ![右栏「开始」页里的书架卡片](assets/screenshot-guide.png)
-
-GitHub 打不开就用这条，是同一个包：
-
-```text
-https://raw.githubusercontent.com/oldc12138/dsh-moyu-novel/main/dist/dsh-moyu-novel-1.0.1.tgz
-```
 
 ---
 
