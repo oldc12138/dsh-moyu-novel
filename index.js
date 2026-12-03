@@ -6,6 +6,7 @@
  * cache). The stealth behaviour itself lives in the Client half.
  */
 import path from 'node:path'
+import fs from 'node:fs/promises'
 import { Library, isValidId } from './lib/library.js'
 import { dshHome, hasNovelCache, readNovelShelf } from './lib/sources.js'
 import { downloadChapters, importFile, importNovelCache, importText, importUrl } from './lib/importers.js'
@@ -209,8 +210,25 @@ export function apply(ctx, config = {}) {
             })
           }
 
-          if (req.method === 'POST' && route === '/api/remove') {
+          // Diagnostic channel for the Client half: the stealth path is timing
+          // dependent and there is no console to read from here. Appended to
+          // <libraryDir>/debug.log, local-only and behind the admission check.
+          if (req.method === 'POST' && route === '/api/debug') {
             const body = await readBody(req)
+            try {
+              await fs.mkdir(libraryDir, { recursive: true })
+              await fs.appendFile(
+                path.join(libraryDir, 'debug.log'),
+                `${new Date().toISOString()} ${JSON.stringify(body)}\n`,
+                'utf8',
+              )
+            } catch {
+              /* diagnostics must never break the reader */
+            }
+            return json(res, 200, { ok: true })
+          }
+
+          if (req.method === 'POST' && route === '/api/remove') {            const body = await readBody(req)
             if (!isValidId(body.id)) return json(res, 400, { error: '缺少书 id' })
             await library.remove(body.id)
             return json(res, 200, { ok: true })

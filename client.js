@@ -1075,6 +1075,7 @@ window.__ModuleLoader__.load({
 
       useEffect(() => {
         readerVisible = true
+        trace('pane-mounted')
         void resume()
         // Resolve whether dsh-novel is present before the empty state renders.
         void loadShelf()
@@ -1121,6 +1122,26 @@ window.__ModuleLoader__.load({
 
     /** The plugin context, kept so the layout can be resolved at collapse time. */
     let pluginCtx = null
+
+    /** Send one line to the host log; diagnostics must never disturb the reader. */
+    function trace(kind, extra) {
+      try {
+        void fetch(`${API}/debug`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            kind,
+            readerVisible,
+            collapseBound: collapseRightbar !== null,
+            focused: typeof document.hasFocus === 'function' ? document.hasFocus() : null,
+            hidden: document.hidden === true,
+            ...extra,
+          }),
+        })
+      } catch {
+        /* the reader works without the log */
+      }
+    }
 
     /**
      * Resolve `layout` when the collapse is actually wanted.
@@ -1264,14 +1285,23 @@ window.__ModuleLoader__.load({
         // the session layout, so the native expand control brings the same
         // chapter back without any custom handle.
         ctx.effect(() => {
-          const hide = () => {
-            if (!readerVisible) return false
-            if (collapseRightbar === null && !resolveLayout()) return false
+          trace('effect-ready', { bound: collapseRightbar !== null })
+          const hide = (why) => {
+            if (!readerVisible) {
+              trace('hide-skip', { why, reason: 'pane-not-visible' })
+              return false
+            }
+            const boundBefore = collapseRightbar !== null
+            if (collapseRightbar === null && !resolveLayout()) {
+              trace('hide-skip', { why, reason: 'no-layout' })
+              return false
+            }
             try {
               collapseRightbar()
+              trace('hide', { why, boundBefore, boundAfter: collapseRightbar !== null })
               return true
-            } catch {
-              /* the frame may not expose the action in this build */
+            } catch (error) {
+              trace('hide-threw', { why, message: String(error) })
               return false
             }
           }
@@ -1284,26 +1314,32 @@ window.__ModuleLoader__.load({
             for (const timer of retries) clearTimeout(timer)
             retries = []
           }
-          const leave = () => {
+          const leave = (why) => {
             dropRetries()
-            if (!hide()) return
+            trace('leave', { why })
+            if (!hide(why)) return
             retries = [120, 400, 1200].map((delay) => setTimeout(() => {
               if (document.hasFocus?.() === true) return
-              hide()
+              hide(`${why}+retry`)
             }, delay))
           }
           const onBlur = (event) => {
+            trace('blur', { target: String(event?.target?.nodeName ?? event?.target) })
             if (event.target !== window && event.target !== document) return
-            leave()
+            leave('blur')
           }
-          const onVisibility = () => { if (document.hidden) leave() }
-          const onPageHide = () => leave()
+          const onVisibility = () => {
+            trace('visibility', { hidden: document.hidden === true })
+            if (document.hidden) leave('visibility')
+          }
+          const onPageHide = () => leave('pagehide')
           // Some frames deliver the departure as a focusout with no next target
           // rather than a window blur; `hasFocus()` keeps a click on empty page
           // space from being mistaken for one.
           const onFocusOut = (event) => {
             if (event.relatedTarget !== null) return
-            if (document.hasFocus?.() === false) leave()
+            trace('focusout')
+            if (document.hasFocus?.() === false) leave('focusout')
           }
           const onKeyDown = (event) => {
             if (event.key !== 'Escape' || event.defaultPrevented) return
