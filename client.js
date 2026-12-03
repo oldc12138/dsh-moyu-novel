@@ -1119,12 +1119,40 @@ window.__ModuleLoader__.load({
     /** Bound from the layout service; null when this build has no such action. */
     let collapseRightbar = null
 
+    /** The plugin context, kept so the layout can be resolved at collapse time. */
+    let pluginCtx = null
+
+    /**
+     * Resolve `layout` when the collapse is actually wanted.
+     *
+     * A one-shot binding at apply time is a race: on a fast start this plugin
+     * applies before the shell provides `layout`, the injected callback never
+     * fires, and the shelf silently stops hiding for the rest of the session.
+     * Looking the service up at the moment of the blur removes the race.
+     */
+    function resolveLayout() {
+      if (pluginCtx === null) return false
+      let layout = null
+      try {
+        layout = typeof pluginCtx.get === 'function' ? pluginCtx.get('layout') : null
+      } catch {
+        layout = null
+      }
+      if (layout === null) layout = pluginCtx.layout ?? null
+      if (layout && typeof layout.closeRightbar === 'function') {
+        collapseRightbar = () => layout.closeRightbar()
+        return true
+      }
+      return false
+    }
+
     /** Set by apply(): opening the shelf is `sidebarRight.openTab(kind)`. */
     let openShelfTab = () => {}
 
     return {
       inject: ['slots'],
       apply(ctx) {
+        pluginCtx = ctx
         // The built-in dictionary covers both languages already; the service
         // adds the app's own switching, and it may arrive after this plugin.
         const bindLocale = (hostCtx) => {
@@ -1164,6 +1192,7 @@ window.__ModuleLoader__.load({
           /* fall through to the direct lookup */
         }
         if (collapseRightbar === null) bindLayout(ctx)
+        if (collapseRightbar === null) resolveLayout()
 
         // Stage one: the tab type, plus the guide card that opens it. The
         // service is provisioned by ui-sidebar-right, which may activate after
@@ -1236,7 +1265,8 @@ window.__ModuleLoader__.load({
         // chapter back without any custom handle.
         ctx.effect(() => {
           const hide = () => {
-            if (!readerVisible || collapseRightbar === null) return false
+            if (!readerVisible) return false
+            if (collapseRightbar === null && !resolveLayout()) return false
             try {
               collapseRightbar()
               return true
