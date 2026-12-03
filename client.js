@@ -1384,7 +1384,7 @@ window.__ModuleLoader__.load({
                 hid += 1
               }
             }
-            trace('dom-hide', { why, nodes: hid })
+            trace('dom-hide', { why, nodes: hid, host: paneHost(), expanded: shellExpanded() })
             const collapsed = hide(why)
             if (collapsed) {
               // Ask again on a short timer: the point is that the column is gone
@@ -1414,9 +1414,41 @@ window.__ModuleLoader__.load({
             // native expand button bring the same chapter back.
             hideOwnTab(`${why}+focused`)
             trace('restore', { why })
+            // If the column is still standing after that, show the text again —
+            // a white pane is worse than a visible one.
+            setTimeout(() => {
+              if (!readerVisible) return
+              let shown = 0
+              for (const node of document.querySelectorAll?.('.dsh-moyu-pane') ?? []) {
+                if (node?.style && node.style.visibility === 'hidden') {
+                  node.style.visibility = ''
+                  shown += 1
+                }
+              }
+              trace('restore-dom', { why, shown, expanded: shellExpanded() })
+            }, 420)
+          }
+          const shellExpanded = () => {
+            try {
+              return typeof sidebarController?.isExpanded === 'function' ? sidebarController.isExpanded() : null
+            } catch {
+              return null
+            }
+          }
+          /** Where the visible pane actually lives: a dock track or a float. */
+          const paneHost = () => {
+            const node = document.querySelector?.('.dsh-moyu-pane')
+            if (!node) return 'none'
+            try {
+              if (node.closest?.('[data-dockkit-float]')) return 'float'
+              if (node.closest?.('[data-dockkit-pane]')) return 'dock'
+            } catch {
+              return 'unknown'
+            }
+            return 'unknown'
           }
           const onFocus = () => {
-            trace('focus')
+            trace('focus', { expanded: shellExpanded(), host: paneHost() })
             restore('focus')
           }
           const onBlur = (event) => {
