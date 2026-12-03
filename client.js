@@ -1157,6 +1157,20 @@ window.__ModuleLoader__.load({
      * fires, and the shelf silently stops hiding for the rest of the session.
      * Looking the service up at the moment of the blur removes the race.
      */
+    function activeOwnTab() {
+      const controller = sidebarController
+      if (controller === null || typeof controller.active !== 'function') return null
+      let tab = null
+      try {
+        tab = controller.active()
+      } catch {
+        return null
+      }
+      if (tab === null || tab === undefined || tab.id === undefined) return null
+      if (tab.kind !== undefined && tab.kind !== TAB_KIND) return null
+      return tab
+    }
+
     /**
      * Close the shelf the way the shell itself does: `hide(tabId)` closes a
      * floating panel and collapses a docked column. Collapsing only the column
@@ -1165,18 +1179,12 @@ window.__ModuleLoader__.load({
     function hideOwnTab(why) {
       const controller = sidebarController
       if (controller === null) return false
-      if (typeof controller.hide !== 'function' || typeof controller.active !== 'function') return false
-      let tab = null
-      try {
-        tab = controller.active()
-      } catch {
-        tab = null
-      }
-      if (tab === null || tab === undefined || tab.id === undefined) return false
-      if (tab.kind !== undefined && tab.kind !== TAB_KIND) return false
+      if (typeof controller.hide !== 'function') return false
+      const tab = activeOwnTab()
+      if (tab === null) return false
       try {
         controller.hide(tab.id)
-        trace('hide-tab', { why, id: String(tab.id), kind: String(tab.kind ?? '') })
+        trace('hide-tab', { why, tabId: String(tab.id), tabKind: String(tab.kind ?? '') })
         return true
       } catch (error) {
         trace('hide-tab-threw', { why, message: String(error) })
@@ -1386,27 +1394,30 @@ window.__ModuleLoader__.load({
                 hide(`${why}+retry`)
               }, delay))
             }
-            // Last resort only: if the pane is still mounted after the attempt,
-            // blank it. A collapsed column unmounts the pane, so this never runs
-            // in the normal path.
-            setTimeout(() => {
-              if (!readerVisible || state.blanked === true) return
-              commit({ blanked: true })
-              trace('blank-fallback', { why })
-            }, 450)
-          }
-          const restore = (why) => {
-            // Wait a moment before showing anything again: if the column was
-            // collapsed, the pane unmounted and there is nothing to restore; if
-            // the tab lives in a float panel, this puts the text back.
+            // The shell collapses the column through a focus-bound path, which
+            // does nothing while the window is away. Closing our own tab is the
+            // part that needs no focus, and closing the last docked tab also
+            // retires the column. Reopening it later resumes the same chapter.
             setTimeout(() => {
               if (!readerVisible) return
-              for (const node of document.querySelectorAll?.('.dsh-moyu-pane') ?? []) {
-                if (node?.style) node.style.visibility = ''
+              trace('still-mounted', {
+                why,
+                expanded: typeof sidebarController?.isExpanded === 'function' ? sidebarController.isExpanded() : null,
+              })
+              const tab = activeOwnTab()
+              if (tab === null) return
+              try {
+                sidebarController.close(tab.id)
+                trace('close-tab', { why, id: String(tab.id) })
+              } catch (error) {
+                trace('close-threw', { why, message: String(error) })
               }
-              if (state.blanked === true) commit({ blanked: false })
-              trace('restore', { why })
-            }, 160)
+            }, 360)
+          }
+          const restore = () => {
+            // Deliberately empty: nothing is revealed automatically when the
+            // window comes back. The pane only shows text again after the shelf
+            // is reopened (a fresh mount) — which is the whole point.
           }
           const onFocus = () => {
             trace('focus')
