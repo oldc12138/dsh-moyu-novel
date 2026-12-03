@@ -265,6 +265,8 @@ window.__ModuleLoader__.load({
       tocQuery: '',
       readRatio: 0,
       loading: false,
+      /** True while the window is away: the pane renders nothing at all. */
+      blanked: false,
       ...loadPrefs(),
     }
 
@@ -1076,14 +1078,18 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         readerVisible = true
         trace('pane-mounted')
-        void resume()
-        // Resolve whether dsh-novel is present before the empty state renders.
+        void resume()        // Resolve whether dsh-novel is present before the empty state renders.
         void loadShelf()
         // The first paint of the pane is when the column becomes visible.
         return () => { readerVisible = false }
       }, [])
 
       const inReader = s.view === 'reader' && s.book
+
+      // The window is away: leave the pane empty. Collapsing the column is the
+      // intended exit, but this also covers a tab that closeRightbar cannot
+      // reach, so nothing readable is left on screen either way.
+      if (s.blanked) return h('div', { className: 'dsh-moyu-pane' }, h('style', null, CSS))
 
       return h('div', { className: 'dsh-moyu-pane' },
         h('style', null, CSS),
@@ -1317,11 +1323,27 @@ window.__ModuleLoader__.load({
           const leave = (why) => {
             dropRetries()
             trace('leave', { why })
+            // Blank first: collapsing the column is the nicer outcome, but a tab
+            // that lives somewhere closeRightbar cannot reach (a floating panel)
+            // still must not keep showing a chapter.
+            if (state.blanked !== true) {
+              commit({ blanked: true })
+              trace('blank', { why })
+            }
             if (!hide(why)) return
             retries = [120, 400, 1200].map((delay) => setTimeout(() => {
               if (document.hasFocus?.() === true) return
               hide(`${why}+retry`)
             }, delay))
+          }
+          const restore = (why) => {
+            if (state.blanked !== true) return
+            commit({ blanked: false })
+            trace('unblank', { why })
+          }
+          const onFocus = () => {
+            trace('focus')
+            restore('focus')
           }
           const onBlur = (event) => {
             trace('blur', { target: String(event?.target?.nodeName ?? event?.target) })
@@ -1331,6 +1353,7 @@ window.__ModuleLoader__.load({
           const onVisibility = () => {
             trace('visibility', { hidden: document.hidden === true })
             if (document.hidden) leave('visibility')
+            else restore('visibility')
           }
           const onPageHide = () => leave('pagehide')
           // Some frames deliver the departure as a focusout with no next target
@@ -1352,6 +1375,7 @@ window.__ModuleLoader__.load({
             }
           }
           window.addEventListener('blur', onBlur, true)
+          window.addEventListener('focus', onFocus, true)
           document.addEventListener('focusout', onFocusOut, true)
           document.addEventListener('visibilitychange', onVisibility, true)
           window.addEventListener('pagehide', onPageHide, true)
@@ -1359,6 +1383,7 @@ window.__ModuleLoader__.load({
           return () => {
             dropRetries()
             window.removeEventListener('blur', onBlur, true)
+            window.removeEventListener('focus', onFocus, true)
             document.removeEventListener('focusout', onFocusOut, true)
             document.removeEventListener('visibilitychange', onVisibility, true)
             window.removeEventListener('pagehide', onPageHide, true)
