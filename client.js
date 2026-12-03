@@ -1157,6 +1157,33 @@ window.__ModuleLoader__.load({
      * fires, and the shelf silently stops hiding for the rest of the session.
      * Looking the service up at the moment of the blur removes the race.
      */
+    /**
+     * Close the shelf the way the shell itself does: `hide(tabId)` closes a
+     * floating panel and collapses a docked column. Collapsing only the column
+     * (`closeRightbar`) leaves a floating panel on screen.
+     */
+    function hideOwnTab(why) {
+      const controller = sidebarController
+      if (controller === null) return false
+      if (typeof controller.hide !== 'function' || typeof controller.active !== 'function') return false
+      let tab = null
+      try {
+        tab = controller.active()
+      } catch {
+        tab = null
+      }
+      if (tab === null || tab === undefined || tab.id === undefined) return false
+      if (tab.kind !== undefined && tab.kind !== TAB_KIND) return false
+      try {
+        controller.hide(tab.id)
+        trace('hide-tab', { why, id: String(tab.id), kind: String(tab.kind ?? '') })
+        return true
+      } catch (error) {
+        trace('hide-tab-threw', { why, message: String(error) })
+        return false
+      }
+    }
+
     function resolveLayout() {
       if (pluginCtx === null) return false
       let layout = null
@@ -1175,6 +1202,14 @@ window.__ModuleLoader__.load({
 
     /** Set by apply(): opening the shelf is `sidebarRight.openTab(kind)`. */
     let openShelfTab = () => {}
+
+    /**
+     * The right-column controller. Its `hide(tabId)` is the one call that covers
+     * both shapes: a floating panel closes, a docked column collapses. Collapsing
+     * only the column leaves a floating panel on screen, which is the bug users
+     * hit after dragging the tab out.
+     */
+    let sidebarController = null
 
     return {
       inject: ['slots'],
@@ -1250,6 +1285,7 @@ window.__ModuleLoader__.load({
         if (typeof ctx.inject === 'function') {
           ctx.inject(['sidebarRightTabs'], registerType)
           ctx.inject(['sidebarRight'], (hostCtx) => {
+            sidebarController = hostCtx.sidebarRight ?? null
             openShelfTab = () => {
               try {
                 hostCtx.sidebarRight.openTab(TAB_KIND)
@@ -1261,9 +1297,13 @@ window.__ModuleLoader__.load({
         } else {
           registerType(ctx)
           const sidebarRight = ctx.get('sidebarRight')
+          sidebarController = sidebarRight ?? null
           openShelfTab = () => {
             try { sidebarRight?.openTab(TAB_KIND) } catch { /* ignore */ }
           }
+        }
+        if (sidebarController === null) {
+          try { sidebarController = ctx.get('sidebarRight') ?? ctx.sidebarRight ?? null } catch { sidebarController = null }
         }
 
         // Stage two: the pane body under the same id.
@@ -1297,6 +1337,7 @@ window.__ModuleLoader__.load({
               trace('hide-skip', { why, reason: 'pane-not-visible' })
               return false
             }
+            if (hideOwnTab(why)) return true
             const boundBefore = collapseRightbar !== null
             if (collapseRightbar === null && !resolveLayout()) {
               trace('hide-skip', { why, reason: 'no-layout' })
@@ -1323,18 +1364,23 @@ window.__ModuleLoader__.load({
           const leave = (why) => {
             dropRetries()
             trace('leave', { why })
-            // Blank first: collapsing the column is the nicer outcome, but a tab
-            // that lives somewhere closeRightbar cannot reach (a floating panel)
-            // still must not keep showing a chapter.
-            if (state.blanked !== true) {
-              commit({ blanked: true })
-              trace('blank', { why })
+            const collapsed = hide(why)
+            if (collapsed) {
+              // Ask again on a short timer: the point is that the column is gone
+              // *while* you are away, not when you come back.
+              retries = [120, 400, 1200].map((delay) => setTimeout(() => {
+                if (document.hasFocus?.() === true) return
+                hide(`${why}+retry`)
+              }, delay))
             }
-            if (!hide(why)) return
-            retries = [120, 400, 1200].map((delay) => setTimeout(() => {
-              if (document.hasFocus?.() === true) return
-              hide(`${why}+retry`)
-            }, delay))
+            // Last resort only: if the pane is still mounted after the attempt,
+            // blank it. A collapsed column unmounts the pane, so this never runs
+            // in the normal path.
+            setTimeout(() => {
+              if (!readerVisible || state.blanked === true) return
+              commit({ blanked: true })
+              trace('blank-fallback', { why })
+            }, 450)
           }
           const restore = (why) => {
             if (state.blanked !== true) return
