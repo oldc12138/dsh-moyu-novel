@@ -1364,6 +1364,19 @@ window.__ModuleLoader__.load({
           const leave = (why) => {
             dropRetries()
             trace('leave', { why })
+            // Paint-level hide first. A state change can be painted only after
+            // the window is visible again, which is what made the column look
+            // like it collapsed *when you came back* rather than while you were
+            // away. Touching the DOM now means the first paint on return already
+            // has no chapter in it.
+            let hid = 0
+            for (const node of document.querySelectorAll?.('.dsh-moyu-pane') ?? []) {
+              if (node?.style) {
+                node.style.visibility = 'hidden'
+                hid += 1
+              }
+            }
+            trace('dom-hide', { why, nodes: hid })
             const collapsed = hide(why)
             if (collapsed) {
               // Ask again on a short timer: the point is that the column is gone
@@ -1383,9 +1396,17 @@ window.__ModuleLoader__.load({
             }, 450)
           }
           const restore = (why) => {
-            if (state.blanked !== true) return
-            commit({ blanked: false })
-            trace('unblank', { why })
+            // Wait a moment before showing anything again: if the column was
+            // collapsed, the pane unmounted and there is nothing to restore; if
+            // the tab lives in a float panel, this puts the text back.
+            setTimeout(() => {
+              if (!readerVisible) return
+              for (const node of document.querySelectorAll?.('.dsh-moyu-pane') ?? []) {
+                if (node?.style) node.style.visibility = ''
+              }
+              if (state.blanked === true) commit({ blanked: false })
+              trace('restore', { why })
+            }, 160)
           }
           const onFocus = () => {
             trace('focus')

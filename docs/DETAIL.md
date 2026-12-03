@@ -102,11 +102,11 @@ DSH 右侧栏里的一个阅读标签页。窗口一失焦，右栏整列收起�
 DSH → 插件 → 添加插件，安装规格填下面任一条：
 
 ```
-https://github.com/oldc12138/dsh-moyu-novel/releases/download/v1.0.5/dsh-moyu-novel-1.0.5.tgz
+https://github.com/oldc12138/dsh-moyu-novel/releases/download/v1.0.6/dsh-moyu-novel-1.0.6.tgz
 ```
 
 ```
-https://raw.githubusercontent.com/oldc12138/dsh-moyu-novel/main/dist/dsh-moyu-novel-1.0.5.tgz
+https://raw.githubusercontent.com/oldc12138/dsh-moyu-novel/main/dist/dsh-moyu-novel-1.0.6.tgz
 ```
 
 也可以把仓库下下来，填本地目录：`link:D:/tools/dsh-moyu-novel`。装完刷新页面，右栏「开始」页就有「书架」。
