@@ -1395,29 +1395,25 @@ window.__ModuleLoader__.load({
               }, delay))
             }
             // The shell collapses the column through a focus-bound path, which
-            // does nothing while the window is away. Closing our own tab is the
-            // part that needs no focus, and closing the last docked tab also
-            // retires the column. Reopening it later resumes the same chapter.
+            // does nothing while the window is away. Ask again the moment the
+            // window is back — then it is allowed to act — and leave the tab in
+            // place so the native expand button returns to the same chapter.
             setTimeout(() => {
               if (!readerVisible) return
               trace('still-mounted', {
                 why,
                 expanded: typeof sidebarController?.isExpanded === 'function' ? sidebarController.isExpanded() : null,
               })
-              const tab = activeOwnTab()
-              if (tab === null) return
-              try {
-                sidebarController.close(tab.id)
-                trace('close-tab', { why, id: String(tab.id) })
-              } catch (error) {
-                trace('close-threw', { why, message: String(error) })
-              }
+              hideOwnTab(`${why}+late`)
             }, 360)
           }
-          const restore = () => {
-            // Deliberately empty: nothing is revealed automatically when the
-            // window comes back. The pane only shows text again after the shelf
-            // is reopened (a fresh mount) — which is the whole point.
+          const restore = (why) => {
+            // Coming back is the first moment the shell will accept a collapse:
+            // it is focus-bound, which is why hiding on blur alone always looked
+            // like it happened on return. Collapse now, keep the tab, and let the
+            // native expand button bring the same chapter back.
+            hideOwnTab(`${why}+focused`)
+            trace('restore', { why })
           }
           const onFocus = () => {
             trace('focus')

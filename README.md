@@ -39,7 +39,7 @@ DSH 的一个小插件。
 3. 安装规格里贴这一行：
 
 ```text
-https://github.com/oldc12138/dsh-moyu-novel/releases/download/v1.0.7/dsh-moyu-novel-1.0.7.tgz
+https://github.com/oldc12138/dsh-moyu-novel/releases/download/v1.0.8/dsh-moyu-novel-1.0.8.tgz
 ```
 
 4. 刷新页面
@@ -47,8 +47,8 @@ https://github.com/oldc12138/dsh-moyu-novel/releases/download/v1.0.7/dsh-moyu-no
 GitHub 打不开换这两条，都是同一个包：
 
 ```text
-https://cdn.jsdelivr.net/gh/oldc12138/dsh-moyu-novel@main/dist/dsh-moyu-novel-1.0.7.tgz
-https://raw.githubusercontent.com/oldc12138/dsh-moyu-novel/main/dist/dsh-moyu-novel-1.0.7.tgz
+https://cdn.jsdelivr.net/gh/oldc12138/dsh-moyu-novel@main/dist/dsh-moyu-novel-1.0.8.tgz
+https://raw.githubusercontent.com/oldc12138/dsh-moyu-novel/main/dist/dsh-moyu-novel-1.0.8.tgz
 ```
 
 右栏「开始」页就有「书架」了。
