@@ -1371,62 +1371,32 @@ window.__ModuleLoader__.load({
           }
           const leave = (why) => {
             dropRetries()
-            trace('leave', { why })
-            // Paint-level hide first. A state change can be painted only after
-            // the window is visible again, which is what made the column look
-            // like it collapsed *when you came back* rather than while you were
-            // away. Touching the DOM now means the first paint on return already
-            // has no chapter in it.
-            let hid = 0
-            for (const node of document.querySelectorAll?.('.dsh-moyu-pane') ?? []) {
-              if (node?.style) {
-                node.style.visibility = 'hidden'
-                hid += 1
-              }
-            }
-            trace('dom-hide', { why, nodes: hid, host: paneHost(), expanded: shellExpanded() })
+            trace('leave', { why, expanded: shellExpanded(), ...paneInfo() })
             const collapsed = hide(why)
             if (collapsed) {
-              // Ask again on a short timer: the point is that the column is gone
-              // *while* you are away, not when you come back.
-              retries = [120, 400, 1200].map((delay) => setTimeout(() => {
+              retries = [150, 500].map((delay) => setTimeout(() => {
                 if (document.hasFocus?.() === true) return
                 hide(`${why}+retry`)
               }, delay))
             }
-            // The shell collapses the column through a focus-bound path, which
-            // does nothing while the window is away. Ask again the moment the
-            // window is back — then it is allowed to act — and leave the tab in
-            // place so the native expand button returns to the same chapter.
+            // Backstop for a shell that will not collapse the column: this is
+            // what a right panel in its fullscreen presentation does (it reports
+            // `expanded: false` while covering the frame). Blank through state,
+            // and undo it on focus, so it can never stick.
             setTimeout(() => {
-              if (!readerVisible) return
-              trace('still-mounted', {
-                why,
-                expanded: typeof sidebarController?.isExpanded === 'function' ? sidebarController.isExpanded() : null,
-              })
-              hideOwnTab(`${why}+late`)
-            }, 360)
+              if (!readerVisible || state.blanked === true) return
+              commit({ blanked: true })
+              trace('blank', { why })
+            }, 320)
           }
           const restore = (why) => {
-            // Coming back is the first moment the shell will accept a collapse:
-            // it is focus-bound, which is why hiding on blur alone always looked
-            // like it happened on return. Collapse now, keep the tab, and let the
-            // native expand button bring the same chapter back.
-            hideOwnTab(`${why}+focused`)
-            trace('restore', { why })
-            // If the column is still standing after that, show the text again —
-            // a white pane is worse than a visible one.
-            setTimeout(() => {
-              if (!readerVisible) return
-              let shown = 0
-              for (const node of document.querySelectorAll?.('.dsh-moyu-pane') ?? []) {
-                if (node?.style && node.style.visibility === 'hidden') {
-                  node.style.visibility = ''
-                  shown += 1
-                }
-              }
-              trace('restore-dom', { why, shown, expanded: shellExpanded() })
-            }, 420)
+            // Never collapse here: doing that on focus swallowed the click that
+            // brought the window back and made the column vanish under the
+            // pointer. Only undo the blanking.
+            if (state.blanked === true) {
+              commit({ blanked: false })
+              trace('unblank', { why })
+            }
           }
           const shellExpanded = () => {
             try {
@@ -1435,20 +1405,28 @@ window.__ModuleLoader__.load({
               return null
             }
           }
-          /** Where the visible pane actually lives: a dock track or a float. */
-          const paneHost = () => {
+          /**
+           * Where the visible pane actually lives and how much of the window it
+           * covers. A ratio well above half means the right panel is in its
+           * fullscreen presentation, which is the state `closeRightbar` and
+           * `toggleExpanded` both ignore.
+           */
+          const paneInfo = () => {
             const node = document.querySelector?.('.dsh-moyu-pane')
-            if (!node) return 'none'
+            if (!node) return { host: 'none', ratio: 0 }
+            let host = 'unknown'
             try {
-              if (node.closest?.('[data-dockkit-float]')) return 'float'
-              if (node.closest?.('[data-dockkit-pane]')) return 'dock'
+              if (node.closest?.('[data-dockkit-float]')) host = 'float'
+              else if (node.closest?.('[data-dockkit-pane]')) host = 'dock'
             } catch {
-              return 'unknown'
+              host = 'unknown'
             }
-            return 'unknown'
+            const width = node.getBoundingClientRect?.().width ?? 0
+            const win = typeof window !== 'undefined' ? window.innerWidth : 0
+            return { host, ratio: win > 0 ? Math.round((width / win) * 100) / 100 : 0 }
           }
           const onFocus = () => {
-            trace('focus', { expanded: shellExpanded(), host: paneHost() })
+            trace('focus', { expanded: shellExpanded(), ...paneInfo() })
             restore('focus')
           }
           const onBlur = (event) => {
