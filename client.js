@@ -59,6 +59,7 @@ window.__ModuleLoader__.load({
         'reader.prev': '上一章',
         'reader.next': '下一章',
         'reader.empty': '这一章还没有正文。',
+        'reader.hidden': '点一下继续看',
         'reader.missing': '这一章尚未缓存。用 dshnovel_read 补齐后再导入一次即可。',
         'reader.loading': '读取中…',
         'reader.jump': '跳到',
@@ -125,6 +126,7 @@ window.__ModuleLoader__.load({
         'reader.prev': 'Previous',
         'reader.next': 'Next',
         'reader.empty': 'This chapter has no text yet.',
+        'reader.hidden': 'Click to resume',
         'reader.missing': 'This chapter was never cached. Re-run dshnovel_read and import again.',
         'reader.loading': 'Loading…',
         'reader.jump': 'Go to',
@@ -1089,7 +1091,13 @@ window.__ModuleLoader__.load({
       // The window is away: leave the pane empty. Collapsing the column is the
       // intended exit, but this also covers a tab that closeRightbar cannot
       // reach, so nothing readable is left on screen either way.
-      if (s.blanked) return h('div', { className: 'dsh-moyu-pane' }, h('style', null, CSS))
+      if (s.blanked) {
+        return h('div', {
+          className: 'dsh-moyu-pane',
+          title: tr('reader.hidden'),
+          onClick: () => commit({ blanked: false }),
+        }, h('style', null, CSS))
+      }
 
       return h('div', { className: 'dsh-moyu-pane' },
         h('style', null, CSS),
@@ -1372,6 +1380,15 @@ window.__ModuleLoader__.load({
           const leave = (why) => {
             dropRetries()
             trace('leave', { why, expanded: shellExpanded(), ...paneInfo() })
+            // Synchronously, in the blur event itself: timers and state changes
+            // scheduled a moment later are throttled while the window is hidden,
+            // so they fire on return and the change is something you watch
+            // happen. Doing it here means the first paint on return is already
+            // blank.
+            if (state.blanked !== true) {
+              commit({ blanked: true })
+              trace('blank', { why })
+            }
             const collapsed = hide(why)
             if (collapsed) {
               retries = [150, 500].map((delay) => setTimeout(() => {
@@ -1379,24 +1396,12 @@ window.__ModuleLoader__.load({
                 hide(`${why}+retry`)
               }, delay))
             }
-            // Backstop for a shell that will not collapse the column: this is
-            // what a right panel in its fullscreen presentation does (it reports
-            // `expanded: false` while covering the frame). Blank through state,
-            // and undo it on focus, so it can never stick.
-            setTimeout(() => {
-              if (!readerVisible || state.blanked === true) return
-              commit({ blanked: true })
-              trace('blank', { why })
-            }, 320)
           }
           const restore = (why) => {
-            // Never collapse here: doing that on focus swallowed the click that
-            // brought the window back and made the column vanish under the
-            // pointer. Only undo the blanking.
-            if (state.blanked === true) {
-              commit({ blanked: false })
-              trace('unblank', { why })
-            }
+            // Nothing is revealed automatically on return. The blank pane is
+            // clickable, and clicking it (or reopening the shelf) brings the
+            // chapter back.
+            trace('restore-skip', { why })
           }
           const shellExpanded = () => {
             try {

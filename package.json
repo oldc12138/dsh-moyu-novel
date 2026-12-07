@@ -1,6 +1,6 @@
 {
   "name": "dsh-moyu-novel",
-  "version": "1.0.10",
+  "version": "1.0.11",
   "description": "A side-panel novel reader for DeepSeek Harness that disappears the moment the window loses focus.",
   "keywords": [
     "dsh-plugin",
