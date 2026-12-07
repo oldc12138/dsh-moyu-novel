@@ -467,6 +467,7 @@ window.__ModuleLoader__.load({
     /* ------------------------------------------------------------- visuals */
 
     const CSS = `
+      html[data-moyu-away='1'] [data-moyu-away-pane]{display:none!important}
       .dsh-moyu-pane{display:flex;flex-direction:column;height:100%;min-height:0;overflow:hidden;
         background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:13.5px}
       .dsh-moyu-pane-head{display:flex;align-items:center;gap:8px;padding:8px 12px;flex:none;
@@ -1180,6 +1181,41 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * Hide the whole right column by marking its container and letting the
+     * stylesheet collapse it. The shell's own collapse is a no-op for this panel
+     * (its store already reports the column as collapsed while it still renders),
+     * so this is the only way to make the column itself disappear.
+     * @returns {boolean} whether a container was found and marked
+     */
+    function markColumn() {
+      if (typeof document === 'undefined') return false
+      const pane = document.querySelector('.dsh-moyu-pane')
+      if (!pane) return false
+      const win = window.innerWidth || 0
+      let node = pane
+      let best = null
+      for (let i = 0; i < 10 && node && node !== document.body; i += 1) {
+        const rect = node.getBoundingClientRect?.()
+        if (rect && rect.width >= 220 && rect.width < win * 0.92 && Math.abs(win - rect.right) < 48) best = node
+        node = node.parentElement
+      }
+      if (best === null) return false
+      for (const old of document.querySelectorAll('[data-moyu-away-pane]')) old.removeAttribute('data-moyu-away-pane')
+      best.setAttribute('data-moyu-away-pane', '1')
+      return true
+    }
+
+    /** Undo markColumn(). Cheap and idempotent, so any restore path can call it. */
+    function revealColumn(why) {
+      if (typeof document === 'undefined') return false
+      const root = document.documentElement
+      if (root === null || root.dataset?.moyuAway !== '1') return false
+      delete root.dataset.moyuAway
+      trace('column-shown', { why })
+      return true
+    }
+
+    /**
      * Close the shelf the way the shell itself does: `hide(tabId)` closes a
      * floating panel and collapses a docked column. Collapsing only the column
      * (`closeRightbar`) leaves a floating panel on screen.
@@ -1380,28 +1416,20 @@ window.__ModuleLoader__.load({
           const leave = (why) => {
             dropRetries()
             trace('leave', { why, expanded: shellExpanded(), ...paneInfo() })
-            // Synchronously, in the blur event itself: timers and state changes
-            // scheduled a moment later are throttled while the window is hidden,
-            // so they fire on return and the change is something you watch
-            // happen. Doing it here means the first paint on return is already
-            // blank.
-            if (state.blanked !== true) {
-              commit({ blanked: true })
-              trace('blank', { why })
+            // Mark the column and hide it through CSS, synchronously. The shell's
+            // own collapse is a no-op here (its store already says `expanded:
+            // false` while the panel keeps rendering), and anything deferred to a
+            // timer lands only when the window is visible again.
+            if (markColumn()) {
+              document.documentElement.dataset.moyuAway = '1'
+              trace('column-hidden', { why, ...paneInfo() })
+            } else {
+              trace('column-hide-skipped', { why })
             }
-            const collapsed = hide(why)
-            if (collapsed) {
-              retries = [150, 500].map((delay) => setTimeout(() => {
-                if (document.hasFocus?.() === true) return
-                hide(`${why}+retry`)
-              }, delay))
-            }
+            hide(why)
           }
           const restore = (why) => {
-            // Nothing is revealed automatically on return. The blank pane is
-            // clickable, and clicking it (or reopening the shelf) brings the
-            // chapter back.
-            trace('restore-skip', { why })
+            revealColumn(why)
           }
           const shellExpanded = () => {
             try {
@@ -1432,7 +1460,29 @@ window.__ModuleLoader__.load({
           }
           const onFocus = () => {
             trace('focus', { expanded: shellExpanded(), ...paneInfo() })
-            restore('focus')
+            if (document.documentElement?.dataset?.moyuAway !== '1') return
+            // The column is hidden by us. The way back is the shell's own expand
+            // control; watch its state and undo the hiding as soon as it opens.
+            let ticks = 0
+            const watcher = setInterval(() => {
+              ticks += 1
+              if (shellExpanded() === true) {
+                clearInterval(watcher)
+                revealColumn('expanded')
+              } else if (ticks > 40) {
+                clearInterval(watcher)
+              }
+            }, 150)
+          }
+          // Best effort for the moment the expand control is pressed: its own
+          // click flips the shell's state, and the label tells us it is that
+          // control rather than some other button in the header.
+          const onPointerDown = (event) => {
+            if (document.documentElement?.dataset?.moyuAway !== '1') return
+            const button = event.target?.closest?.('button, [role="button"]')
+            if (!button) return
+            const label = `${button.getAttribute?.('aria-label') ?? ''} ${button.getAttribute?.('title') ?? ''}`
+            if (/展开|打开|显示|expand|show/i.test(label)) revealColumn('expand-control')
           }
           const onBlur = (event) => {
             trace('blur', { target: String(event?.target?.nodeName ?? event?.target) })
@@ -1441,8 +1491,9 @@ window.__ModuleLoader__.load({
           }
           const onVisibility = () => {
             trace('visibility', { hidden: document.hidden === true })
+            // Coming back does not reveal anything: the column stays hidden until
+            // the shell's expand control (or Escape) asks for it.
             if (document.hidden) leave('visibility')
-            else restore('visibility')
           }
           const onPageHide = () => leave('pagehide')
           // Some frames deliver the departure as a focusout with no next target
@@ -1454,6 +1505,11 @@ window.__ModuleLoader__.load({
             if (document.hasFocus?.() === false) leave('focusout')
           }
           const onKeyDown = (event) => {
+            if (event.key === 'Escape' && document.documentElement?.dataset?.moyuAway === '1') {
+              event.preventDefault()
+              revealColumn('escape')
+              return
+            }
             if (event.key !== 'Escape' || event.defaultPrevented) return
             if (state.tocOpen) {
               event.preventDefault()
@@ -1465,6 +1521,7 @@ window.__ModuleLoader__.load({
           }
           window.addEventListener('blur', onBlur, true)
           window.addEventListener('focus', onFocus, true)
+          document.addEventListener('pointerdown', onPointerDown, true)
           document.addEventListener('focusout', onFocusOut, true)
           document.addEventListener('visibilitychange', onVisibility, true)
           window.addEventListener('pagehide', onPageHide, true)
@@ -1473,6 +1530,7 @@ window.__ModuleLoader__.load({
             dropRetries()
             window.removeEventListener('blur', onBlur, true)
             window.removeEventListener('focus', onFocus, true)
+            document.removeEventListener('pointerdown', onPointerDown, true)
             document.removeEventListener('focusout', onFocusOut, true)
             document.removeEventListener('visibilitychange', onVisibility, true)
             window.removeEventListener('pagehide', onPageHide, true)
