@@ -8,7 +8,8 @@
 import path from 'node:path'
 import fs from 'node:fs/promises'
 import { Library, isValidId } from './lib/library.js'
-import { dshHome, hasNovelCache, readNovelShelf } from './lib/sources.js'
+import { dshHome, fetchResource, hasNovelCache, readNovelShelf } from './lib/sources.js'
+import { parseToc } from './lib/toc.js'
 import { downloadChapters, importFile, importNovelCache, importText, importUrl } from './lib/importers.js'
 import { Prefetch } from './lib/prefetch.js'
 import { normalizeBody } from './lib/text.js'
@@ -399,17 +400,19 @@ export function apply(ctx, config = {}) {
   const downloadTool = {
     name: 'moyu_novel_download',
     description: [
-      '按已知的章节地址抓正文并入库。适合「已经找到一本书的目录页、拿到各章 URL」之后落地成本地书。',
-      '默认行为：先把前 20 章（initial）抓下来立刻能读，剩下的全部排进后台队列慢慢补——每 10 秒一章、每 50 章休息 90 秒，撞到站点频率限制还会自己退避。所以这里可以一次把整本的章节列表都传进来，不用分批。',
+      '按章节地址或目录页抓正文并入库。适合「已经找到一本书的目录页」之后落地成本地书。',
+      '最省事的方式是传 tocUrl：插件自己抓目录、识别「第一百零一章」这类章号、按章号排好序（很多站是最新章在前的倒序），再开始下载。也可以直接传 chapters 列表。',
+      '默认行为：先把前 20 章（initial）抓下来立刻能读，剩下的全部排进后台队列慢慢补——每 10 秒一章、每 50 章休息 90 秒，撞到站点频率限制还会自己退避。所以可以一次把整本排进来。',
+      '同一章如果被站点拆成多页（…_2.html），会顺着「下一页」拼成一章再存。',
       '已入库的章节按章名跳过，所以重复调用是安全的续传：不会重复、不会乱序、已读进度不受影响。',
-      '站点正文容器不确定时先传 contentSelector（如 #content、.read-content）；background=false 会退回「只抓这一批、剩下的还给你」，适合一次只想下几十章的情况。',
+      '站点正文容器不确定时先传 contentSelector（如 #content、.read-content）；background=false 会退回「只抓这一批、剩下的还给你」。',
     ].join(''),
     parameters: objectSchema({
       title: { type: 'string', description: '书名（新建时必填）' },
       author: { type: 'string', description: '作者' },
       chapters: {
         type: 'array',
-        description: '章节列表，按阅读顺序；可以给整本的（后台会接着补）',
+        description: '章节列表，按阅读顺序；和 tocUrl 二选一（给了 tocUrl 就忽略它）',
         items: {
           type: 'object',
           properties: {
@@ -419,12 +422,15 @@ export function apply(ctx, config = {}) {
           required: ['url'],
         },
       },
+      tocUrl: { type: 'string', description: '目录页地址：插件自己抓取、按章号排序（含「第一百零一章」这种写法），比手工列章节可靠' },
+      tocStart: { type: 'integer', description: '从目录里第几章开始抓（1 起），默认 1' },
+      tocLimit: { type: 'integer', description: '这次最多取目录里的多少章，默认全部' },
       bookId: { type: 'string', description: '已有书的 id：给了就往这本后面追加；不给则新建' },
       contentSelector: { type: 'string', description: '正文容器的 CSS 选择器；缺省自动识别' },
       delayMs: { type: 'integer', description: '同步这一批每章间隔毫秒，默认 5000（站点配额约 12 章/分钟，不要调小）' },
       initial: { type: 'integer', description: '先同步抓多少章，剩下的进后台队列；默认 20，最多 40' },
       background: { type: 'boolean', description: '是否把剩下的章节排进后台队列，默认 true；传 false 则只抓这一批（最多 40 章）' },
-    }, ['chapters']),
+    }, []),
     output: textOutput(objectSchema({
       id: { type: 'string' },
       title: { type: 'string' },
@@ -442,11 +448,27 @@ export function apply(ctx, config = {}) {
       },
       queued: { type: 'integer', description: '排进后台队列的章节数' },
       background: { type: 'boolean', description: '是否有后台队列在跑' },
+      tocChapters: { type: 'integer', description: '从 tocUrl 解析出的章节总数（没用 tocUrl 时为 0）' },
     })),
     async execute(args) {
       const input = args ?? {}
-      const all = Array.isArray(input.chapters) ? input.chapters : []
-      if (all.length === 0) throw new Error('chapters 不能为空')
+      let all = Array.isArray(input.chapters) ? input.chapters : []
+      let tocCount = 0
+      // A contents-page URL is often the only tidy list a site offers. Parse it
+      // here so chapter numbers (including 第一百零一章) and newest-first order
+      // are the plugin's job rather than the caller's.
+      const tocUrl = typeof input.tocUrl === 'string' ? input.tocUrl.trim() : ''
+      if (tocUrl !== '') {
+        const page = await fetchResource(tocUrl, { as: 'text' })
+        const html = typeof page === 'string' ? page : page.text
+        const parsed = parseToc(html, tocUrl)
+        if (parsed.length === 0) throw new Error('目录页里没有认出来章节链接；换一个目录页，或直接传 chapters')
+        tocCount = parsed.length
+        const limit = Number.isFinite(input.tocLimit) ? Math.max(1, Math.trunc(Number(input.tocLimit))) : parsed.length
+        const from = Number.isFinite(input.tocStart) ? Math.max(1, Math.trunc(Number(input.tocStart))) : 1
+        all = parsed.slice(from - 1, from - 1 + limit)
+      }
+      if (all.length === 0) throw new Error('chapters 不能为空（也可以传 tocUrl 让我自己解析目录）')
       const background = input.background !== false
       const wanted = Number.isFinite(input.initial) ? Math.trunc(Number(input.initial)) : 20
       const initial = Math.min(Math.max(1, wanted), MAX_DOWNLOAD_BATCH)
@@ -478,6 +500,7 @@ export function apply(ctx, config = {}) {
         failures: result.failures,
         queued,
         background: queued > 0,
+        tocChapters: tocCount,
       }
     },
   }

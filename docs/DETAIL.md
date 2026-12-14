@@ -102,11 +102,11 @@ DSH 右侧栏里的一个阅读标签页。窗口一失焦，右栏整列收起�
 DSH → 插件 → 添加插件，安装规格填下面任一条：
 
 ```
-https://github.com/oldc12138/dsh-moyu-novel/releases/download/v1.0.14/dsh-moyu-novel-1.0.14.tgz
+https://github.com/oldc12138/dsh-moyu-novel/releases/download/v1.0.15/dsh-moyu-novel-1.0.15.tgz
 ```
 
 ```
-https://raw.githubusercontent.com/oldc12138/dsh-moyu-novel/main/dist/dsh-moyu-novel-1.0.14.tgz
+https://raw.githubusercontent.com/oldc12138/dsh-moyu-novel/main/dist/dsh-moyu-novel-1.0.15.tgz
 ```
 
 也可以把仓库下下来，填本地目录：`link:D:/tools/dsh-moyu-novel`。装完刷新页面，右栏「开始」页就有「书架」。
@@ -125,7 +125,7 @@ https://raw.githubusercontent.com/oldc12138/dsh-moyu-novel/main/dist/dsh-moyu-no
 |---|---|
 | `moyu_novel_library` | 列书架、看进度 |
 | `moyu_novel_import` | 导入：`file` / `url` / `text` / `cache`（dsh-novel 缓存） |
-| `moyu_novel_download` | 按章节 URL 抓取；默认先抓前 20 章，其余排进后台队列 |
+| `moyu_novel_download` | 给目录页地址就自己解析、按章号排序（分页的章自动拼起来），也可以直接给章节列表；默认先抓前 20 章，其余排进后台队列 |
 | `moyu_novel_prefetch` | 看后台进度，暂停 / 继续 / 取消 |
 | `moyu_novel_read` | 读某一章（核对、摘录） |
 | `moyu_novel_remove` | 删书（连同本地章节文件） |
