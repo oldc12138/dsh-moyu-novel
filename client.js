@@ -791,6 +791,21 @@ window.__ModuleLoader__.load({
     function ReaderView() {
       const s = useStore()
       const scroller = useRef(null)
+      const tocList = useRef(null)
+
+      // Opening the contents should land on the chapter being read, not on
+      // chapter 1 — picking up a book that is hundreds of chapters in otherwise
+      // means scrolling from the top every time.
+      useEffect(() => {
+        if (!s.tocOpen) return
+        if (s.tocQuery !== '') return
+        const list = tocList.current
+        if (!list) return
+        const active = list.querySelector?.('.dsh-moyu-toc-item.on')
+        if (!active) return
+        const target = active.offsetTop - list.clientHeight / 2 + active.clientHeight / 2
+        list.scrollTop = Math.max(0, target)
+      }, [s.tocOpen])
 
       // Persist the spot and drive the hairline progress bar.
       useEffect(() => {
@@ -1049,7 +1064,7 @@ window.__ModuleLoader__.load({
           ),
           matches.length === 0
             ? h('div', { className: 'dsh-moyu-empty' }, tr('toc.empty'))
-            : h('div', { className: 'dsh-moyu-toc-list' },
+            : h('div', { className: 'dsh-moyu-toc-list', ref: tocList },
                 matches.map(({ index, title }) => h('button', {
                   type: 'button',
                   key: `toc-${index}`,
